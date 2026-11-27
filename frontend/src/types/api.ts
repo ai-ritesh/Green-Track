@@ -78,8 +78,27 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface RegisterRequest extends LoginRequest {
+export type RegisterRequest = LoginRequest & {
   display_name: string;
+} & (
+  | { role: 'CITIZEN' }
+  | { role: 'ADMIN'; workspace_name: string }
+  | { role: 'COLLECTOR'; join_code: string }
+);
+
+export type CollectorApprovalStatus = 'PENDING' | 'APPROVED' | 'DECLINED';
+
+export interface CollectorMembership {
+  workspace_name: string;
+  status: CollectorApprovalStatus;
+}
+
+export interface CollectorRequest {
+  collector_id: string;
+  display_name: string;
+  email: string;
+  status: CollectorApprovalStatus;
+  requested_at: string;
 }
 
 export interface UserSummary {

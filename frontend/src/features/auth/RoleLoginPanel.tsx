@@ -42,6 +42,9 @@ const ROLE_COPY: Record<
   },
 };
 
+const ROLE_LABELS: Record<Role, string> = { CITIZEN: 'Citizen', ADMIN: 'Admin', COLLECTOR: 'Collector' };
+const INPUT_CLASS = 'block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-600/20';
+
 function RoleIcon({ role }: { role?: Role }) {
   const cls = 'h-6 w-6 text-[#047857]';
   if (role === 'ADMIN') return <Shield className={cls} aria-hidden="true" />;
@@ -53,6 +56,9 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
   const { user, login, register, logout } = useAuth();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [signupRole, setSignupRole] = useState<Role>(requiredRole ?? 'CITIZEN');
+  const [workspace, setWorkspace] = useState('');
+  const [joinCode, setJoinCode] = useState('');
   const [password, setPassword] = useState('');
   const [registering, setRegistering] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -60,6 +66,9 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
   const [error, setError] = useState<unknown>(null);
 
   const copy = ROLE_COPY[requiredRole ?? 'ANY'];
+  const isDemo = ENV_CONFIG.defaultUseMockApi;
+  const canRegister = !isDemo || !requiredRole || requiredRole === 'CITIZEN';
+  const signupLabel = signupRole === 'COLLECTOR' ? 'Request collector access' : `Create ${ROLE_LABELS[signupRole].toLowerCase()} account`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,8 +76,13 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
     setIsSubmitting(true);
     try {
       const credentials = { email: email.trim(), password };
+      const profile = { ...credentials, display_name: name.trim() };
       const signedInUser = registering
-        ? await register({ ...credentials, display_name: name.trim() })
+        ? await register(signupRole === 'ADMIN'
+          ? { ...profile, role: signupRole, workspace_name: workspace.trim() }
+          : signupRole === 'COLLECTOR'
+            ? { ...profile, role: signupRole, join_code: joinCode.trim() }
+            : { ...profile, role: signupRole })
         : await login(credentials);
       if (requiredRole && signedInUser.role !== requiredRole) {
         setError(
@@ -79,6 +93,8 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
       } else {
         setEmail('');
         setName('');
+        setWorkspace('');
+        setJoinCode('');
         setPassword('');
         onAuthenticated?.();
       }
@@ -119,21 +135,38 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
       <div className="mb-6 space-y-2 border-b border-slate-100 pb-5">
         <div className="flex items-center gap-2.5">
           <RoleIcon role={requiredRole} />
-          <h1 className="text-lg font-semibold text-slate-900">{registering ? 'Create citizen account' : copy.title}</h1>
+          <h1 className="text-lg font-semibold text-slate-900">{registering ? signupLabel : copy.title}</h1>
         </div>
         <p className="text-xs leading-relaxed text-slate-600">
           {registering
-            ? ENV_CONFIG.defaultUseMockApi
+            ? isDemo
               ? 'Your demo account is saved in this browser.'
-              : 'Use your email and password to sign in on any device.'
+              : signupRole === 'ADMIN'
+                ? 'Create a workspace and get a code to share with your collectors.'
+                : signupRole === 'COLLECTOR'
+                  ? 'Enter the code from your admin. They’ll review your request before you can start work.'
+                  : 'Use your email and a GreenTrack password to sign in on any device.'
             : copy.subtitle}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        {registering && !ENV_CONFIG.defaultUseMockApi && (
+        {registering && !isDemo && !requiredRole && (
           <label className="block space-y-1.5 text-xs font-medium text-slate-700">
-            Display name
+            Account type
+            <select className={INPUT_CLASS} value={signupRole} onChange={(e) => {
+              setSignupRole(e.target.value as Role);
+              setError(null);
+            }}>
+              <option value="CITIZEN">Citizen</option>
+              <option value="ADMIN">Admin</option>
+              <option value="COLLECTOR">Collector</option>
+            </select>
+          </label>
+        )}
+        {registering && !isDemo && (
+          <label className="block space-y-1.5 text-xs font-medium text-slate-700">
+            Name
             <input
               type="text"
               required
@@ -141,8 +174,24 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
               maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              className={INPUT_CLASS}
             />
+          </label>
+        )}
+        {registering && signupRole === 'ADMIN' && (
+          <label className="block space-y-1.5 text-xs font-medium text-slate-700">
+            Workspace name
+            <input required type="text" autoComplete="organization" maxLength={120}
+              placeholder="Campus or team name" value={workspace}
+              onChange={(e) => setWorkspace(e.target.value)} className={INPUT_CLASS} />
+          </label>
+        )}
+        {registering && signupRole === 'COLLECTOR' && (
+          <label className="block space-y-1.5 text-xs font-medium text-slate-700">
+            Admin code
+            <input required type="text" maxLength={32} autoComplete="off" spellCheck={false}
+              autoCapitalize="characters" value={joinCode} onChange={(e) => setJoinCode(e.target.value)}
+              className={`${INPUT_CLASS} font-mono uppercase`} />
           </label>
         )}
         <div className="space-y-1.5">
@@ -164,7 +213,7 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
 
         <div className="space-y-1.5">
           <label htmlFor={`role-password-${requiredRole ?? 'any'}`} className="block text-xs font-medium text-slate-700">
-            Password
+            {registering ? 'GreenTrack password' : 'Password'}
           </label>
           <input
             id={`role-password-${requiredRole ?? 'any'}`}
@@ -182,7 +231,7 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
         </div>
 
         {registering && <p id="signup-password-hint" className="text-xs text-slate-600">
-          Use at least {ENV_CONFIG.defaultUseMockApi ? 8 : 12} characters.
+          Use at least {isDemo ? 8 : 12} characters.
         </p>}
         <div className="flex gap-4 text-sm text-emerald-700">
           {registering && <button type="button" onClick={() => { setPassword(crypto.randomUUID().replaceAll('-', '')); setVisible(true); }}>Generate password</button>}
@@ -201,15 +250,15 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
         >
           {isSubmitting
             ? registering ? 'Creating account…' : 'Signing in…'
-            : registering ? 'Create citizen account' : requiredRole
+            : registering ? signupLabel : requiredRole
               ? `Sign in as ${requiredRole.charAt(0) + requiredRole.slice(1).toLowerCase()}`
               : 'Sign in'}
         </button>
       </form>
-      {(!requiredRole || requiredRole === 'CITIZEN') &&
+      {canRegister &&
         <button type="button" disabled={isSubmitting} className="mt-4 text-sm font-semibold text-emerald-700" onClick={() => {
           setRegistering(!registering); setPassword(''); setVisible(false); setError(null);
-        }}>{registering ? 'Back to sign in' : 'Create new citizen account'}</button>}
+        }}>{registering ? 'Back to sign in' : (requiredRole || isDemo) ? signupLabel : 'Create an account'}</button>}
     </div>
   );
 }

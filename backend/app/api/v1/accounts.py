@@ -96,6 +96,23 @@ def account_summary(account):
     return {key: account[key] for key in ("id", "display_name", "role")}
 
 
+def new_join_code() -> str:
+    return secrets.token_hex(8).upper()
+
+
+def create_account(db: Session, payload: Signup, role: str, *, workspace_name: str | None = None):
+    account = db.execute(text("""
+        INSERT INTO accounts (id, email, display_name, password_hash, role, workspace_name, join_code)
+        VALUES (:id, :email, :name, :hash, :role, :workspace, :code)
+        ON CONFLICT (email) DO NOTHING RETURNING id, display_name, role
+    """), {"id": uuid4(), "email": payload.email, "name": payload.display_name,
+           "hash": password_hash(payload.password), "role": role, "workspace": workspace_name,
+           "code": new_join_code() if role == "ADMIN" else None}).mappings().one_or_none()
+    if account is None:
+        raise ApiError(409, "EMAIL_IN_USE", "An account already uses this email. Sign in to continue.")
+    return account
+
+
 def revoke_session(db: Session, request: Request):
     if token := request.cookies.get(COOKIE):
         db.execute(text("DELETE FROM web_sessions WHERE token_hash = :hash"), {"hash": digest(token)})
@@ -115,7 +132,7 @@ def signed_in_account(request: Request, db: Db):
     account = None
     if token:
         account = db.execute(text("""
-            SELECT accounts.id, accounts.display_name, accounts.role
+            SELECT accounts.id, accounts.display_name, accounts.role, accounts.legacy_inventory_access
             FROM web_sessions JOIN accounts ON accounts.id = web_sessions.account_id
             WHERE token_hash = :hash AND expires_at > now()
         """), {"hash": digest(token)}).mappings().one_or_none()
@@ -139,15 +156,7 @@ Admin = Annotated[dict, Depends(admin_account)]
 @router.post("/auth/register", status_code=201)
 def register(payload: Signup, request: Request, response: Response, db: Db):
     limit(db, "signup:" + client_ip(request), 20)
-    account = db.execute(text("""
-        INSERT INTO accounts (id, email, display_name, password_hash, role)
-        VALUES (:id, :email, :name, :hash, 'CITIZEN')
-        ON CONFLICT (email) DO NOTHING RETURNING id, display_name, role
-    """), {"id": uuid4(), "email": payload.email, "name": payload.display_name,
-           "hash": password_hash(payload.password)}).mappings().one_or_none()
-    if account is None:
-        raise ApiError(409, "EMAIL_IN_USE", "An account already uses this email. Sign in to continue.")
-    return start_session(db, request, response, account)
+    return start_session(db, request, response, create_account(db, payload, "CITIZEN"))
 
 
 @router.post("/auth/login")

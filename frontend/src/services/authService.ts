@@ -32,7 +32,9 @@ export const authService = {
       await registerLocalCitizen(payload.email, payload.password);
       return authService.login(payload);
     }
-    return apiRequest<Me>('/auth/register', { method: 'POST', body: payload, auth: 'none' });
+    const { role, ...details } = payload;
+    const path = role === 'CITIZEN' ? '/auth/register' : `/auth/register/${role.toLowerCase()}`;
+    return apiRequest<Me>(path, { method: 'POST', body: details, auth: 'none' });
   },
 
   async logout(): Promise<void> {

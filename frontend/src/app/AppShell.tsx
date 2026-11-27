@@ -6,6 +6,7 @@ import { AdminPortal, type AdminTab } from '../features/admin/AdminPortal';
 import { RoleLoginPanel } from '../features/auth/RoleLoginPanel';
 import { CitizenPortal } from '../features/citizen/CitizenPortal';
 import { CollectorPortal, type CollectorSection } from '../features/collector/CollectorPortal';
+import { CollectorAccess } from '../features/collector/CollectorAccess';
 import { authService } from '../services/authService';
 import type { Health } from '../types/api';
 import { useAuth } from './AuthContext';
@@ -72,7 +73,9 @@ export function AppShell() {
             aria-label={user ? `${user.role.toLowerCase()} workspace navigation` : 'Public portal navigation'}
             className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 text-xs font-medium sm:gap-6 sm:text-sm"
           >
-            {activeRole === 'COLLECTOR' ? (
+            {activeRole === 'COLLECTOR' && !ENV_CONFIG.defaultUseMockApi ? (
+              <span className="shrink-0 text-slate-700">Collector workspace</span>
+            ) : activeRole === 'COLLECTOR' ? (
               (
                 [
                   { id: 'tasks', label: 'Assigned Tasks' },
@@ -128,7 +131,7 @@ export function AppShell() {
                   { id: 'collector', label: 'Collector Portal' },
                   { id: 'admin', label: 'Admin Console' },
                 ] as { id: PublicPortalView; label: string }[]
-              ).filter((item) => ENV_CONFIG.defaultUseMockApi || item.id !== 'collector').map((item) => {
+              ).map((item) => {
                 const active = publicPortal === item.id;
                 return (
                   <button
@@ -224,7 +227,9 @@ export function AppShell() {
           </div>
         ) : null}
 
-        {activeRole === 'COLLECTOR' ? (
+        {!ENV_CONFIG.defaultUseMockApi && (activeRole === 'COLLECTOR' || (!user && publicPortal === 'collector')) ? (
+          <CollectorAccess key={user?.id ?? 'collector-sign-in'} />
+        ) : activeRole === 'COLLECTOR' ? (
           <CollectorPortal
             activeSection={collectorSection}
             onSectionChange={setCollectorSection}

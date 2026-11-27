@@ -6,6 +6,7 @@ from app.api.v1.accounts import router as accounts
 from app.api.v1.check_ins import router as check_ins
 from app.api.v1.health import router
 from app.api.v1.inventory import router as inventory
+from app.api.v1.onboarding import router as onboarding
 from app.core.errors import ApiError
 
 app = FastAPI(title="GreenTrack API", version="1.0.0")
@@ -13,6 +14,7 @@ app.include_router(router, prefix="/api/v1")
 app.include_router(accounts, prefix="/api/v1")
 app.include_router(check_ins, prefix="/api/v1")
 app.include_router(inventory, prefix="/api/v1")
+app.include_router(onboarding, prefix="/api/v1")
 
 
 @app.middleware("http")

@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app.api.v1.accounts import Account, Admin, COOKIE, Db, digest, signed_in_account
-from app.api.v1.inventory import Category
+from app.api.v1.inventory import BIN_ACCESS, ZONE_ACCESS, Category, workspace_params
+from app.api.v1.onboarding import ApprovedCollector
 from app.core.errors import ApiError
 
 router = APIRouter()
@@ -22,12 +23,13 @@ class CheckIn(QrRequest):
     declared_category_code: Category | None = None
 
 
-def find_bin(db: Db, token: str):
-    bin_row = db.execute(text("""
+def find_bin(db: Db, token: str, *, workspace=None):
+    scope = f" AND {ZONE_ACCESS}" if workspace is not None else ""
+    bin_row = db.execute(text(f"""
         SELECT bins.id AS bin_id, bin_code, category_code, zones.name AS zone_name, bins.status
         FROM bins JOIN zones ON bins.zone_id = zones.id
-        WHERE qr_token = :token
-    """), {"token": token.strip()}).mappings().one_or_none()
+        WHERE qr_token = :token{scope}
+    """), {"token": token.strip(), **(workspace or {})}).mappings().one_or_none()
     if bin_row is None:
         raise ApiError(404, "QR_NOT_FOUND_OR_REVOKED", "This QR label is unknown or has been replaced.")
     return bin_row
@@ -36,6 +38,13 @@ def find_bin(db: Db, token: str):
 @router.post("/public/bins/resolve")
 def resolve_qr(payload: QrRequest, db: Db):
     return dict(find_bin(db, payload.qr_token))
+
+
+@router.post("/collector/bins/resolve")
+def resolve_collector_qr(payload: QrRequest, db: Db, member: ApprovedCollector):
+    return dict(find_bin(db, payload.qr_token, workspace={
+        "admin_id": member["admin_id"], "legacy": member["legacy_inventory_access"],
+    }))
 
 
 def actor(request: Request, db: Db):
@@ -107,9 +116,11 @@ def history(account: Account, db: Db):
 
 
 @router.get("/admin/check-ins")
-def recent_activity(db: Db, _admin: Admin):
-    items = db.execute(text("""
+def recent_activity(db: Db, admin: Admin):
+    items = db.execute(text(f"""
         SELECT id, bin_id, bin_code, accepted_at, declared_category_code
-        FROM check_ins ORDER BY accepted_at DESC LIMIT 6
-    """)).mappings()
+        FROM check_ins
+        WHERE bin_id IN (SELECT id FROM bins WHERE {BIN_ACCESS})
+        ORDER BY accepted_at DESC LIMIT 6
+    """), workspace_params(admin)).mappings()
     return {"items": [event(row) for row in items]}

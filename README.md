@@ -83,8 +83,8 @@ The current revision, `0002_shared_accounts`, creates the account, session, inve
 1. Import the GitHub repository into Vercel with the **repository root** as the Root Directory. The root `vercel.json` builds React and FastAPI together and routes `/api/v1` to FastAPI on the same domain. [Vercel Services setup](https://vercel.com/kb/guide/vercel-services)
 2. From Vercel Storage, connect a GreenTrack Neon Postgres database to the project. The backend uses the pooled `DATABASE_URL` injected by the integration. Use separate Neon branches for production and preview or development. [Neon Vercel integration](https://neon.com/docs/guides/vercel-overview)
 3. Deploy to production with Vercel's **Automatically expose System Environment Variables** setting enabled. The FastAPI build applies Alembic migrations using `DATABASE_URL_UNPOOLED` or `DATABASE_URL`. For separate preview and development databases, run `alembic upgrade head` manually against the corresponding branch.
-4. Open **Sign in → Create new citizen account**. Create a test account, sign out, and sign back in from a second browser to verify shared accounts.
-5. To set up an administrator who prints bin labels, put the intended branch's direct connection string in your local `backend/.env` and run `.\.venv\Scripts\python.exe -m app.create_admin` from `backend`. It prompts for the password. Use that administrator account to register the first bin.
+4. Open **Sign in → Create an account** and choose Citizen, Admin, or Collector. Citizens can use QR check-in history. Admins name their workspace and get a code under **Collector access**.
+5. Share the code with collectors. A collector enters it when registering. The workspace admin can approve or decline their request. Collectors can sign in to check its status and can look up workspace bins after approval.
 
 Hosted sign-in uses password authentication. Email ownership verification and password reset are pending.
 

@@ -10,6 +10,7 @@ import { AnalyticsView } from '../analytics/AnalyticsView';
 import { RoleLoginPanel } from '../auth/RoleLoginPanel';
 import { RoutesView } from '../routes/RoutesView';
 import { CollectorsAndTasksView } from './CollectorsAndTasksView';
+import { CollectorRequests } from './CollectorRequests';
 import { ZonesAndBinsView } from './ZonesAndBinsView';
 
 export type AdminTab = 'infrastructure' | 'workforce' | 'analytics' | 'routing';
@@ -112,6 +113,7 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
         </div>
       </div>
 
+      {!ENV_CONFIG.defaultUseMockApi && <CollectorRequests />}
       <section className="gt-page-enter rounded-xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5" aria-live="polite">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
