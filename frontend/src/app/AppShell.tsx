@@ -15,7 +15,9 @@ type PublicPortalView = 'citizen' | 'collector' | 'admin';
 
 export function AppShell() {
   const { user, isLoadingAuth, logout } = useAuth();
-  const [publicPortal, setPublicPortal] = useState<PublicPortalView>('citizen');
+  const [publicPortal, setPublicPortal] = useState<PublicPortalView>(() =>
+    new URLSearchParams(window.location.search).get('portal') === 'collector' ? 'collector' : 'citizen',
+  );
   const [collectorSection, setCollectorSection] = useState<CollectorSection>('tasks');
   const [adminTab, setAdminTab] = useState<AdminTab>('infrastructure');
 
@@ -39,13 +41,14 @@ export function AppShell() {
     setLogoutError(null);
     try {
       await logout();
-      setPublicPortal('citizen');
+      setPublicPortal(showCollectorLogin || activeRole === 'COLLECTOR' ? 'collector' : 'citizen');
     } catch (error) {
       setLogoutError(error);
     }
   };
 
   const activeRole = user?.role ?? null;
+  const showCollectorLogin = publicPortal === 'collector' && activeRole !== 'COLLECTOR';
 
   return (
     <div className="relative min-h-screen bg-[#F8FAFC] text-[#0F172A]">
@@ -55,12 +58,12 @@ export function AppShell() {
       </div>
       {/* Strict 3-Zone Top Navigation Bar with Role-Distributed Navigation */}
       <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 shadow-sm backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:flex-nowrap sm:px-6 sm:py-4">
           <a
             href="#top"
             onClick={(e) => {
               e.preventDefault();
-              if (!activeRole || activeRole === 'CITIZEN') setPublicPortal('citizen');
+              if (showCollectorLogin || !activeRole || activeRole === 'CITIZEN') setPublicPortal('citizen');
               else if (activeRole === 'COLLECTOR') setCollectorSection('tasks');
               else if (activeRole === 'ADMIN') setAdminTab('infrastructure');
             }}
@@ -71,7 +74,7 @@ export function AppShell() {
 
           <nav
             aria-label={user ? `${user.role.toLowerCase()} workspace navigation` : 'Public portal navigation'}
-            className="flex min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto px-2 text-xs font-medium sm:gap-6 sm:text-sm"
+            className={`${activeRole === 'CITIZEN' ? 'hidden sm:flex' : 'flex'} order-last min-w-0 basis-full items-center gap-2 overflow-x-auto text-xs font-medium sm:order-none sm:flex-1 sm:basis-auto sm:justify-center sm:gap-6 sm:px-2 sm:text-sm`}
           >
             {activeRole === 'COLLECTOR' && !ENV_CONFIG.defaultUseMockApi ? (
               <span className="shrink-0 text-slate-700">Collector workspace</span>
@@ -128,7 +131,7 @@ export function AppShell() {
               (
                 [
                   { id: 'citizen', label: 'Citizen Check-In' },
-                  { id: 'collector', label: 'Collector Portal' },
+                  { id: 'collector', label: 'Collector Login' },
                   { id: 'admin', label: 'Admin Console' },
                 ] as { id: PublicPortalView; label: string }[]
               ).map((item) => {
@@ -227,7 +230,9 @@ export function AppShell() {
           </div>
         ) : null}
 
-        {!ENV_CONFIG.defaultUseMockApi && (activeRole === 'COLLECTOR' || (!user && publicPortal === 'collector')) ? (
+        {showCollectorLogin ? (
+          <RoleLoginPanel requiredRole="COLLECTOR" />
+        ) : !ENV_CONFIG.defaultUseMockApi && activeRole === 'COLLECTOR' ? (
           <CollectorAccess key={user?.id ?? 'collector-sign-in'} />
         ) : activeRole === 'COLLECTOR' ? (
           <CollectorPortal
@@ -238,11 +243,6 @@ export function AppShell() {
           <AdminPortal
             activeTab={adminTab}
             onTabChange={setAdminTab}
-          />
-        ) : !user && publicPortal === 'collector' ? (
-          <CollectorPortal
-            activeSection={collectorSection}
-            onSectionChange={setCollectorSection}
           />
         ) : !user && publicPortal === 'admin' ? (
           <AdminPortal
@@ -273,6 +273,10 @@ export function AppShell() {
             </button>
             <RoleLoginPanel
               onAuthenticated={() => setIsSignInOpen(false)}
+              onCollectorLogin={() => {
+                setPublicPortal('collector');
+                setIsSignInOpen(false);
+              }}
             />
           </div>
         </div>

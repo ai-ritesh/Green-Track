@@ -8,6 +8,7 @@ import type { Role } from '../../types/api';
 interface RoleLoginPanelProps {
   requiredRole?: Role;
   onAuthenticated?: () => void;
+  onCollectorLogin?: () => void;
 }
 
 const ROLE_COPY: Record<
@@ -29,7 +30,7 @@ const ROLE_COPY: Record<
     emailPlaceholder: 'citizen@organization.org',
   },
   COLLECTOR: {
-    title: 'Collector Authentication',
+    title: 'Collector Login',
     subtitle:
       'Sign in with an authorized Collector account to view assigned collection tasks, log physical bin inspections, and report field incidents.',
     emailPlaceholder: 'collector@organization.org',
@@ -52,7 +53,7 @@ function RoleIcon({ role }: { role?: Role }) {
   return <User className={cls} aria-hidden="true" />;
 }
 
-export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanelProps) {
+export function RoleLoginPanel({ requiredRole, onAuthenticated, onCollectorLogin }: RoleLoginPanelProps) {
   const { user, login, register, logout } = useAuth();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
@@ -67,6 +68,9 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
 
   const copy = ROLE_COPY[requiredRole ?? 'ANY'];
   const isDemo = ENV_CONFIG.defaultUseMockApi;
+  const signinDescription = requiredRole === 'COLLECTOR' && !isDemo
+    ? 'Sign in with your collector email and password to check approval or open your workspace.'
+    : copy.subtitle;
   const canRegister = !isDemo || !requiredRole || requiredRole === 'CITIZEN';
   const signupLabel = signupRole === 'COLLECTOR' ? 'Request collector access' : `Create ${ROLE_LABELS[signupRole].toLowerCase()} account`;
 
@@ -146,7 +150,7 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
                 : signupRole === 'COLLECTOR'
                   ? 'Enter the code from your admin. They’ll review your request before you can start work.'
                   : 'Use your email and a GreenTrack password to sign in on any device.'
-            : copy.subtitle}
+            : signinDescription}
         </p>
       </div>
 
@@ -255,10 +259,14 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
               : 'Sign in'}
         </button>
       </form>
-      {canRegister &&
-        <button type="button" disabled={isSubmitting} className="mt-4 text-sm font-semibold text-emerald-700" onClick={() => {
+      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-emerald-700">
+        {canRegister && <button type="button" disabled={isSubmitting} onClick={() => {
           setRegistering(!registering); setPassword(''); setVisible(false); setError(null);
         }}>{registering ? 'Back to sign in' : (requiredRole || isDemo) ? signupLabel : 'Create an account'}</button>}
+        {!registering && onCollectorLogin && (
+          <button type="button" disabled={isSubmitting} onClick={onCollectorLogin}>Collector Login</button>
+        )}
+      </div>
     </div>
   );
 }

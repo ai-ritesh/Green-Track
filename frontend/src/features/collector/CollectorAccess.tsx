@@ -6,7 +6,6 @@ import { BinStatusText } from '../../components/StatusText';
 import { CATEGORY_LABELS } from '../../constants/waste';
 import { onboardingService } from '../../services/onboardingService';
 import type { CollectorMembership, PublicBin } from '../../types/api';
-import { RoleLoginPanel } from '../auth/RoleLoginPanel';
 
 export function CollectorAccess() {
   const { user } = useAuth();
@@ -45,8 +44,6 @@ export function CollectorAccess() {
       setScanning(false);
     }
   }
-
-  if (!collectorId) return <RoleLoginPanel requiredRole="COLLECTOR" />;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
