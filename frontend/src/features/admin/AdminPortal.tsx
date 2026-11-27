@@ -1,7 +1,9 @@
 import { Activity, Radio } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FeedbackInbox } from '../citizen/BinFeedback';
+import { ENV_CONFIG } from '../../config/env';
 import { useAuth } from '../../app/AuthContext';
+import { adminService } from '../../services/adminService';
 import { citizenService } from '../../services/citizenService';
 import type { BinCreated, DisposalEvent, Incident, Task } from '../../types/api';
 import { AnalyticsView } from '../analytics/AnalyticsView';
@@ -35,6 +37,9 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
   };
 
   const [issuedCards, setIssuedCards] = useState<Record<string, Pick<BinCreated, 'qr_token' | 'qr_payload'>>>({});
+  const saveIssuedCard = useCallback((id: string, card: Pick<BinCreated, 'qr_token' | 'qr_payload'>) => {
+    setIssuedCards(previous => ({ ...previous, [id]: card }));
+  }, []);
   const [sessionTasks, setSessionTasks] = useState<Task[]>([]);
   const [sessionIncidents, setSessionIncidents] = useState<Incident[]>([]);
   const [liveEvents, setLiveEvents] = useState<DisposalEvent[]>([]);
@@ -45,7 +50,9 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
     let active = true;
     const refresh = async () => {
       try {
-        const result = await citizenService.getMyDisposalEvents();
+        const result = await (ENV_CONFIG.defaultUseMockApi
+          ? citizenService.getMyDisposalEvents()
+          : adminService.listRecentCheckIns());
         if (active) {
           setLiveEvents(result.items);
           setLiveError(false);
@@ -55,7 +62,9 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
       }
     };
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 2000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, ENV_CONFIG.defaultUseMockApi ? 2000 : 15000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -79,12 +88,14 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
             Admin Operations &amp; Planning Console
           </h1>
           <p className="text-sm text-slate-600">
-            Manage civic zones, bins, QR credentials, workforce tasks, monthly recommendations, and Round 3 route replanning.
+            {ENV_CONFIG.defaultUseMockApi
+              ? 'Manage zones, bins, QR labels, collection tasks, and monthly reports.'
+              : 'Manage campus zones, register bins, and print QR labels.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
-          {TABS.map((tab) => (
+          {TABS.filter((tab) => ENV_CONFIG.defaultUseMockApi || tab.id === 'infrastructure').map((tab) => (
             <button
               key={tab.id}
               type="button"
@@ -109,7 +120,7 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
             </span>
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Live QR activity</h2>
-              <p className="text-xs text-slate-500">Updates automatically every 2 seconds after participation is confirmed.</p>
+              <p className="text-xs text-slate-500">Recent check-ins refresh automatically.</p>
             </div>
           </div>
           <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${liveError ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
@@ -133,7 +144,7 @@ export function AdminPortal({ activeTab = 'infrastructure', onTabChange }: Admin
       </section>
 
       {currentTab === 'infrastructure' && <ZonesAndBinsView key={user.id} adminId={user.id} issuedCards={issuedCards}
-        onIssue={(id, card) => setIssuedCards(previous => ({ ...previous, [id]: card }))} />}
+        onIssue={saveIssuedCard} />}
       {currentTab === 'workforce' && (
         <CollectorsAndTasksView
           createdTasks={sessionTasks}

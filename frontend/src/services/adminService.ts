@@ -11,6 +11,7 @@ import type {
   CreateIncident,
   CreateTask,
   CreateZone,
+  DisposalEventList,
   Incident,
   QrRotation,
   Task,
@@ -34,6 +35,12 @@ export const adminService = {
     const token = getStoredAccessToken();
     if (!token) return null;
     return readActiveLocalQr(binId, { Authorization: `Bearer ${token}` });
+  },
+  getBinQr(binId: string): Promise<Pick<BinCreated, 'qr_token' | 'qr_payload'>> {
+    return apiRequest(`/admin/bins/${encodeURIComponent(binId)}/qr`);
+  },
+  listRecentCheckIns(): Promise<DisposalEventList> {
+    return apiRequest('/admin/check-ins');
   },
 
   listZones(): Promise<ZoneList> {

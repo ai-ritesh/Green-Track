@@ -7,7 +7,7 @@ import { ENV_CONFIG } from '../../config/env';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { QrScannerPanel } from '../../components/QrScannerPanel';
 import { BinStatusText } from '../../components/StatusText';
-import { CATEGORY_CODES, CATEGORY_LABELS } from '../../constants/waste';
+import { CATEGORY_CODES, CATEGORY_LABELS, DISPOSAL_GUIDANCE } from '../../constants/waste';
 import { ApiClientError } from '../../services/apiClient';
 import { citizenService, createIdempotencyKey } from '../../services/citizenService';
 import type {
@@ -270,12 +270,10 @@ export function CitizenPortal({ onOpenSignIn }: CitizenPortalProps) {
                 <BinStatusText status={resolvedBin.status} />
               </div>
 
-              {resolvedBin.disposal_guidance && (
                 <div className="flex items-start gap-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
                   <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" aria-hidden="true" />
-                  <p>{resolvedBin.disposal_guidance}</p>
+                  <p>{resolvedBin.disposal_guidance ?? DISPOSAL_GUIDANCE[resolvedBin.category_code]}</p>
                 </div>
-              )}
 
               <BinFeedback key={resolvedBin.bin_id} id={resolvedBin.bin_id} bin={resolvedBin.bin_code} />
               <form onSubmit={handleRecordInteraction} className="space-y-4">

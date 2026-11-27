@@ -1,7 +1,6 @@
 import { Lock, LogOut, Shield, Truck, User } from 'lucide-react';
 import { useState } from 'react';
 import { ENV_CONFIG } from '../../config/env';
-import { registerLocalCitizen } from '../../mocks/mockApi';
 import { useAuth } from '../../app/AuthContext';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import type { Role } from '../../types/api';
@@ -51,8 +50,9 @@ function RoleIcon({ role }: { role?: Role }) {
 }
 
 export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanelProps) {
-  const { user, login, logout } = useAuth();
+  const { user, login, register, logout } = useAuth();
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [registering, setRegistering] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -66,8 +66,10 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
     setError(null);
     setIsSubmitting(true);
     try {
-      if (registering) await registerLocalCitizen(email, password);
-      const signedInUser = await login({ email: email.trim(), password });
+      const credentials = { email: email.trim(), password };
+      const signedInUser = registering
+        ? await register({ ...credentials, display_name: name.trim() })
+        : await login(credentials);
       if (requiredRole && signedInUser.role !== requiredRole) {
         setError(
           new Error(
@@ -76,6 +78,7 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
         );
       } else {
         setEmail('');
+        setName('');
         setPassword('');
         onAuthenticated?.();
       }
@@ -100,12 +103,13 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
         </div>
         <button
           type="button"
-          onClick={logout}
+          onClick={() => void logout().catch(setError)}
           className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Sign out and switch account</span>
         </button>
+        <ErrorBanner error={error} onDismiss={() => setError(null)} title="Sign out failed" />
       </div>
     );
   }
@@ -117,10 +121,30 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
           <RoleIcon role={requiredRole} />
           <h1 className="text-lg font-semibold text-slate-900">{registering ? 'Create citizen account' : copy.title}</h1>
         </div>
-        <p className="text-xs leading-relaxed text-slate-600">{registering ? 'Your GreenTrack ID is generated at registration. Save your password to sign in again on this browser.' : copy.subtitle}</p>
+        <p className="text-xs leading-relaxed text-slate-600">
+          {registering
+            ? ENV_CONFIG.defaultUseMockApi
+              ? 'Your demo account is saved in this browser.'
+              : 'Use your email and password to sign in on any device.'
+            : copy.subtitle}
+        </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        {registering && !ENV_CONFIG.defaultUseMockApi && (
+          <label className="block space-y-1.5 text-xs font-medium text-slate-700">
+            Display name
+            <input
+              type="text"
+              required
+              autoComplete="nickname"
+              maxLength={80}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </label>
+        )}
         <div className="space-y-1.5">
           <label htmlFor={`role-email-${requiredRole ?? 'any'}`} className="block text-xs font-medium text-slate-700">
             Email address
@@ -129,6 +153,7 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
             id={`role-email-${requiredRole ?? 'any'}`}
             type="email"
             required
+            maxLength={254}
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -143,10 +168,12 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
           </label>
           <input
             id={`role-password-${requiredRole ?? 'any'}`}
-            type={registering && visible ? 'text' : 'password'}
+            type={visible ? 'text' : 'password'}
             required
             autoComplete={registering ? 'new-password' : 'current-password'}
-            minLength={registering ? 8 : undefined}
+            minLength={registering ? (ENV_CONFIG.defaultUseMockApi ? 8 : 12) : undefined}
+            maxLength={ENV_CONFIG.defaultUseMockApi ? undefined : 128}
+            aria-describedby={registering ? 'signup-password-hint' : undefined}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter password"
@@ -154,14 +181,17 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
           />
         </div>
 
-        {registering && <div className="flex gap-4 text-sm text-emerald-700">
-          <button type="button" onClick={() => { setPassword(crypto.randomUUID().replaceAll('-', '')); setVisible(true); }}>Generate password</button>
+        {registering && <p id="signup-password-hint" className="text-xs text-slate-600">
+          Use at least {ENV_CONFIG.defaultUseMockApi ? 8 : 12} characters.
+        </p>}
+        <div className="flex gap-4 text-sm text-emerald-700">
+          {registering && <button type="button" onClick={() => { setPassword(crypto.randomUUID().replaceAll('-', '')); setVisible(true); }}>Generate password</button>}
           <button type="button" onClick={() => setVisible(!visible)}>{visible ? 'Hide password' : 'Show password'}</button>
-        </div>}
+        </div>
         <ErrorBanner
           error={error}
           onDismiss={() => setError(null)}
-          title="Authentication required"
+          title={registering ? 'Account creation failed' : 'Sign-in failed'}
         />
 
         <button
@@ -170,13 +200,13 @@ export function RoleLoginPanel({ requiredRole, onAuthenticated }: RoleLoginPanel
           className="w-full rounded-md bg-[#047857] px-4 py-2.5 text-xs font-medium text-white transition-colors hover:bg-[#065F46] disabled:opacity-50"
         >
           {isSubmitting
-            ? 'Authenticating…'
+            ? registering ? 'Creating account…' : 'Signing in…'
             : registering ? 'Create citizen account' : requiredRole
               ? `Sign in as ${requiredRole.charAt(0) + requiredRole.slice(1).toLowerCase()}`
               : 'Sign in'}
         </button>
       </form>
-      {ENV_CONFIG.defaultUseMockApi && (!requiredRole || requiredRole === 'CITIZEN') &&
+      {(!requiredRole || requiredRole === 'CITIZEN') &&
         <button type="button" disabled={isSubmitting} className="mt-4 text-sm font-semibold text-emerald-700" onClick={() => {
           setRegistering(!registering); setPassword(''); setVisible(false); setError(null);
         }}>{registering ? 'Back to sign in' : 'Create new citizen account'}</button>}

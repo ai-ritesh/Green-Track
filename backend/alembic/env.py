@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, pool
 from app.core.config import database_url
 from app.db.base import Base
 
-url = database_url()
+url = database_url(direct=True)
 if context.is_offline_mode():
     context.configure(url=url, target_metadata=Base.metadata, literal_binds=True)
     with context.begin_transaction():

@@ -4,6 +4,7 @@ import { ErrorBanner } from '../../components/ErrorBanner';
 import { GeoMap } from '../../components/GeoMap';
 import { QrCodeCard } from '../../components/QrCodeCard';
 import { BinStatusText } from '../../components/StatusText';
+import { ENV_CONFIG } from '../../config/env';
 import { CATEGORY_LABELS } from '../../constants/waste';
 import { adminService } from '../../services/adminService';
 import type {
@@ -52,6 +53,16 @@ export function ZonesAndBinsView({ adminId, issuedCards, onIssue }: Props) {
   };
   const [actionError, setActionError] = useState<unknown>(null);
   const [isMutating, setIsMutating] = useState(false);
+
+  useEffect(() => {
+    if (ENV_CONFIG.defaultUseMockApi || !selectedId || latestQr) return;
+    let active = true;
+    void adminService.getBinQr(selectedId).then(
+      (card) => { if (active) onIssue(selectedId, card); },
+      (error) => { if (active) setActionError(error); },
+    );
+    return () => { active = false; };
+  }, [latestQr, onIssue, selectedId]);
 
   // Create Zone form
   const [zoneName, setZoneName] = useState('');

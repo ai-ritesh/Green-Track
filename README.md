@@ -39,7 +39,7 @@ The map opens at SDGI Global University. Nearest-pickup lookup uses browser loca
 
 ## Run FastAPI
 
-The Python backend currently implements the public health endpoint. The shared OpenAPI contract also describes planned operational endpoints. Starting FastAPI does not move browser accounts, QR records, photos, or tasks into PostgreSQL.
+FastAPI serves citizen signup and sign-in, guest sessions, QR check-ins, and the administrator's zone and bin inventory. Shared mode stores accounts, QR labels, and check-ins in PostgreSQL. Browser demo data belongs to the browser that created it. Collector workflows, condition reports, and analytics are available in the local demo.
 
 In a second PowerShell window, start from the project root with Python 3.12 or newer:
 
@@ -56,7 +56,7 @@ Open the [health check](http://127.0.0.1:8765/api/v1/health) or [interactive API
 {"status":"ok","service":"greentrack-api"}
 ```
 
-For the local role workflows, keep `VITE_USE_MOCK_API=true`. To test requests against FastAPI, set `VITE_USE_MOCK_API=false` and `VITE_API_BASE_URL=http://127.0.0.1:8765/api/v1` in `frontend/.env.local`, then restart Vite. Direct cross-origin browser calls also require a development proxy or backend CORS configuration. The health endpoint can be opened directly without either.
+To run shared mode locally, configure PostgreSQL and apply the migrations below, then set `VITE_USE_MOCK_API=false` in `frontend/.env.local` and restart Vite. Vite proxies `/api/v1` to FastAPI on port 8765. Open GreenTrack at the Vite URL and register using **Sign in → Create new citizen account**.
 
 ## Prepare PostgreSQL and PostGIS
 
@@ -69,14 +69,24 @@ psql -U postgres -d postgres -c "CREATE DATABASE greentrack OWNER greentrack"
 psql -U postgres -d greentrack -c "CREATE EXTENSION IF NOT EXISTS postgis"
 ```
 
-From `backend`, copy `.env.example` to `.env` if you have not configured it yet. Set `DATABASE_URL` to your local credentials using the `postgresql+psycopg` driver. Percent-encode special characters in the password. Then apply and verify the migration:
+From `backend`, copy `.env.example` to `.env` if you have not configured it yet. Set `DATABASE_URL` to your PostgreSQL connection string. Both `postgresql://` and `postgresql+psycopg://` work. For Neon, keep the TLS settings from the supplied URL and set `DATABASE_URL_UNPOOLED` to the direct connection string for administrative commands. Then apply and verify the migrations:
 
 ```powershell
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m alembic current
 ```
 
-The baseline revision is `0001_enable_postgis`. It prepares the spatial extension for future application tables.
+The current revision, `0002_shared_accounts`, creates the account, session, inventory, and check-in tables after PostGIS is enabled.
+
+## Deploy shared accounts with Vercel and Neon
+
+1. Import the GitHub repository into Vercel with the **repository root** as the Root Directory. The root `vercel.json` builds React and FastAPI together and routes `/api/v1` to FastAPI on the same domain. [Vercel Services setup](https://vercel.com/kb/guide/vercel-services)
+2. From Vercel Storage, connect a GreenTrack Neon Postgres database to the project. The backend uses the pooled `DATABASE_URL` injected by the integration. Use separate Neon branches for production and preview or development. [Neon Vercel integration](https://neon.com/docs/guides/vercel-overview)
+3. Set the target branch's direct connection string as `DATABASE_URL_UNPOOLED` in a local `backend/.env` and run `alembic upgrade head` from `backend` as shown above. Repeat for each existing database branch used by the app.
+4. To set up the administrator who prints bin labels, run `.\.venv\Scripts\python.exe -m app.create_admin` from `backend`. It prompts for the password and uses the same database as the migration. Public registration creates citizen accounts.
+5. Deploy and open **Sign in → Create new citizen account**. Create a test account, sign out, and sign back in from a second browser to verify shared accounts. Sign in as an administrator to register the first bin.
+
+Hosted sign-in uses password authentication. Email ownership verification and password reset are pending.
 
 ## Development checks
 

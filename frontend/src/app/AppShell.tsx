@@ -1,6 +1,7 @@
 import { Activity, LogIn, LogOut, X } from 'lucide-react';
 import { useState } from 'react';
 import { ErrorBanner } from '../components/ErrorBanner';
+import { ENV_CONFIG } from '../config/env';
 import { AdminPortal, type AdminTab } from '../features/admin/AdminPortal';
 import { RoleLoginPanel } from '../features/auth/RoleLoginPanel';
 import { CitizenPortal } from '../features/citizen/CitizenPortal';
@@ -18,6 +19,7 @@ export function AppShell() {
   const [adminTab, setAdminTab] = useState<AdminTab>('infrastructure');
 
   const [isSignInOpen, setIsSignInOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<unknown>(null);
   const [healthResult, setHealthResult] = useState<Health | null>(null);
   const [healthError, setHealthError] = useState<unknown>(null);
 
@@ -32,9 +34,14 @@ export function AppShell() {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    setPublicPortal('citizen');
+  const handleLogout = async () => {
+    setLogoutError(null);
+    try {
+      await logout();
+      setPublicPortal('citizen');
+    } catch (error) {
+      setLogoutError(error);
+    }
   };
 
   const activeRole = user?.role ?? null;
@@ -97,7 +104,7 @@ export function AppShell() {
                   { id: 'analytics', label: 'Monthly Analytics' },
                   { id: 'routing', label: 'Routes & Incidents' },
                 ] as { id: AdminTab; label: string }[]
-              ).map((item) => {
+              ).filter((item) => ENV_CONFIG.defaultUseMockApi || item.id === 'infrastructure').map((item) => {
                 const active = adminTab === item.id;
                 return (
                   <button
@@ -121,7 +128,7 @@ export function AppShell() {
                   { id: 'collector', label: 'Collector Portal' },
                   { id: 'admin', label: 'Admin Console' },
                 ] as { id: PublicPortalView; label: string }[]
-              ).map((item) => {
+              ).filter((item) => ENV_CONFIG.defaultUseMockApi || item.id !== 'collector').map((item) => {
                 const active = publicPortal === item.id;
                 return (
                   <button
@@ -177,7 +184,7 @@ export function AppShell() {
                 <span className="font-mono font-medium text-slate-900">{user.role}</span>
               </span>
             ) : (
-              <span>Public citizen check-in · Collector and Admin workspaces require authentication</span>
+              <span>Scan a bin to check in, or sign in to view your history.</span>
             )}
           </div>
 
@@ -193,6 +200,7 @@ export function AppShell() {
       </div>
 
       <main className="gt-page-enter relative z-10 mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+        <ErrorBanner error={logoutError} onDismiss={() => setLogoutError(null)} title="Sign out failed" />
         {healthResult && (
           <div className="mb-6 flex items-center justify-between rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-950">
             <span>
@@ -226,12 +234,12 @@ export function AppShell() {
             activeTab={adminTab}
             onTabChange={setAdminTab}
           />
-        ) : publicPortal === 'collector' ? (
+        ) : !user && publicPortal === 'collector' ? (
           <CollectorPortal
             activeSection={collectorSection}
             onSectionChange={setCollectorSection}
           />
-        ) : publicPortal === 'admin' ? (
+        ) : !user && publicPortal === 'admin' ? (
           <AdminPortal
             activeTab={adminTab}
             onTabChange={setAdminTab}
@@ -247,7 +255,7 @@ export function AppShell() {
           role="dialog"
           aria-modal="true"
           aria-label="Account sign in"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-900/50 p-4"
         >
           <div className="relative w-full max-w-md">
             <button

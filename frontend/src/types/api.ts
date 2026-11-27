@@ -78,6 +78,10 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface RegisterRequest extends LoginRequest {
+  display_name: string;
+}
+
 export interface UserSummary {
   id: string;
   role: Role;

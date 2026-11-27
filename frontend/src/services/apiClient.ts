@@ -3,7 +3,9 @@ import { ApiClientError, handleMockRequest } from '../mocks/mockApi';
 import type { ApiErrorPayload, CooldownErrorPayload } from '../types/api';
 
 const ACCESS_TOKEN_KEY = 'greentrack_access_token';
-const ANON_SESSION_KEY = 'greentrack_anon_session';
+const ANON_SESSION_KEY = ENV_CONFIG.defaultUseMockApi
+  ? 'greentrack_anon_session'
+  : 'greentrack_shared_anon_session';
 
 export function getStoredAccessToken(): string | null {
   try {
@@ -68,13 +70,13 @@ export async function apiRequest<T>(pathWithQuery: string, options: RequestOptio
   };
 
   const authMode = options.auth ?? 'bearer';
-  if (authMode === 'bearer') {
+  if (authMode === 'bearer' && ENV_CONFIG.defaultUseMockApi) {
     const token = getStoredAccessToken();
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
   } else if (authMode === 'citizen') {
-    const token = getStoredAccessToken();
+    const token = ENV_CONFIG.defaultUseMockApi ? getStoredAccessToken() : null;
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     } else {
@@ -98,6 +100,7 @@ export async function apiRequest<T>(pathWithQuery: string, options: RequestOptio
     response = await fetch(url, {
       method,
       headers,
+      credentials: 'same-origin',
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch (err) {

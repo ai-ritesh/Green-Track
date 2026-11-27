@@ -2,18 +2,19 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   getStoredAccessToken,
   getStoredAnonymousSession,
-  setStoredAccessToken,
   setStoredAnonymousSession,
 } from '../services/apiClient';
 import { authService } from '../services/authService';
-import type { AnonymousSession, LoginRequest, Role, UserSummary } from '../types/api';
+import { ENV_CONFIG } from '../config/env';
+import type { AnonymousSession, LoginRequest, RegisterRequest, Role, UserSummary } from '../types/api';
 
 interface AuthContextValue {
   user: UserSummary | null;
   anonymousSession: AnonymousSession | null;
   isLoadingAuth: boolean;
   login: (credentials: LoginRequest) => Promise<UserSummary>;
-  logout: () => void;
+  register: (credentials: RegisterRequest) => Promise<UserSummary>;
+  logout: () => Promise<void>;
   ensureAnonymousSession: () => Promise<AnonymousSession>;
   hasRole: (roles: Role[]) => boolean;
 }
@@ -29,8 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hydrateSession = useCallback(async () => {
     setIsLoadingAuth(true);
-    const token = getStoredAccessToken();
-    if (!token) {
+    if (ENV_CONFIG.defaultUseMockApi && !getStoredAccessToken()) {
       setUser(null);
       setIsLoadingAuth(false);
       return;
@@ -39,7 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await authService.getMe();
       setUser(res.user);
     } catch {
-      setStoredAccessToken(null);
+      if (ENV_CONFIG.defaultUseMockApi) void authService.logout();
       setUser(null);
     } finally {
       setIsLoadingAuth(false);
@@ -52,13 +52,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (credentials: LoginRequest): Promise<UserSummary> => {
     const res = await authService.login(credentials);
-    setStoredAccessToken(res.access_token);
     setUser(res.user);
     return res.user;
   }, []);
 
-  const logout = useCallback(() => {
-    setStoredAccessToken(null);
+  const register = useCallback(async (credentials: RegisterRequest): Promise<UserSummary> => {
+    const res = await authService.register(credentials);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const logout = useCallback(async () => {
+    await authService.logout();
     setUser(null);
   }, []);
 
@@ -88,6 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         anonymousSession,
         isLoadingAuth,
         login,
+        register,
         logout,
         ensureAnonymousSession,
         hasRole,

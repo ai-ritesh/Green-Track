@@ -1,5 +1,7 @@
-import type { AnonymousSession, AuthResponse, Health, LoginRequest, Me } from '../types/api';
-import { apiRequest } from './apiClient';
+import { ENV_CONFIG } from '../config/env';
+import { registerLocalCitizen } from '../mocks/mockApi';
+import type { AnonymousSession, AuthResponse, Health, LoginRequest, Me, RegisterRequest } from '../types/api';
+import { apiRequest, setStoredAccessToken } from './apiClient';
 
 export const authService = {
   getHealth(): Promise<Health> {
@@ -13,12 +15,32 @@ export const authService = {
     });
   },
 
-  login(payload: LoginRequest): Promise<AuthResponse> {
-    return apiRequest<AuthResponse>('/auth/login', {
+  async login(payload: LoginRequest): Promise<Me> {
+    const result = await apiRequest<Me | AuthResponse>('/auth/login', {
       method: 'POST',
       body: payload,
       auth: 'none',
     });
+    if (ENV_CONFIG.defaultUseMockApi && 'access_token' in result) {
+      setStoredAccessToken(result.access_token);
+    }
+    return result;
+  },
+
+  async register(payload: RegisterRequest): Promise<Me> {
+    if (ENV_CONFIG.defaultUseMockApi) {
+      await registerLocalCitizen(payload.email, payload.password);
+      return authService.login(payload);
+    }
+    return apiRequest<Me>('/auth/register', { method: 'POST', body: payload, auth: 'none' });
+  },
+
+  async logout(): Promise<void> {
+    if (ENV_CONFIG.defaultUseMockApi) {
+      setStoredAccessToken(null);
+      return;
+    }
+    await apiRequest<void>('/auth/logout', { method: 'POST', auth: 'none' });
   },
 
   getMe(): Promise<Me> {
