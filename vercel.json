@@ -12,7 +12,7 @@
       "root": "backend",
       "framework": "fastapi",
       "entrypoint": "app.main:app",
-      "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then python -m alembic upgrade head; fi"
+      "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then python -m alembic upgrade head && python -m alembic current; fi"
     }
   },
   "rewrites": [
