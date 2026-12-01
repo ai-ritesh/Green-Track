@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from app.api.v1.accounts import Admin, Db
 from app.core.errors import ApiError
@@ -21,10 +22,17 @@ BIN_FIELDS = "id, bin_code, zone_id, category_code, capacity_litres, location, s
 ZONE_FIELDS = "id, name, description, status, center"
 ZONE_ACCESS = "(owner_id = :admin_id OR (owner_id IS NULL AND :legacy))"
 BIN_ACCESS = f"zone_id IN (SELECT id FROM zones WHERE {ZONE_ACCESS})"
+BIN_CODE_CONSTRAINTS = {"bins_workspace_code_unique", "bins_legacy_code_unique", "bins_bin_code_key"}
 
 
 def workspace_params(admin):
     return {"admin_id": admin["id"], "legacy": admin["legacy_inventory_access"]}
+
+
+def bin_conflict(error: IntegrityError):
+    constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+    if constraint in BIN_CODE_CONSTRAINTS:
+        raise ApiError(409, "DUPLICATE_BIN_CODE", "A bin in this workspace already uses this code.") from None
 
 
 class Coordinate(BaseModel):
@@ -137,14 +145,16 @@ def list_bins(db: Db, admin: Admin, zone_id: UUID | None = None,
 def create_bin(payload: BinCreate, db: Db, admin: Admin):
     require_zone(db, payload.zone_id, admin)
     qr = token()
-    created = db.execute(text(f"""
-        INSERT INTO bins (id, bin_code, zone_id, category_code, capacity_litres, location, qr_token)
-        VALUES (:id, :bin_code, :zone_id, :category_code, :capacity_litres, CAST(:location AS jsonb), :qr)
-        ON CONFLICT (bin_code) DO NOTHING RETURNING {BIN_FIELDS}
-    """), {**payload.model_dump(), "id": uuid4(), "location": payload.location.model_dump_json(),
-           "qr": qr}).mappings().one_or_none()
-    if created is None:
-        raise ApiError(409, "DUPLICATE_BIN_CODE", "A bin already uses this code.")
+    try:
+        created = db.execute(text(f"""
+            INSERT INTO bins (id, bin_code, zone_id, category_code, capacity_litres, location, qr_token)
+            VALUES (:id, :bin_code, :zone_id, :category_code, :capacity_litres, CAST(:location AS jsonb), :qr)
+            RETURNING {BIN_FIELDS}
+        """), {**payload.model_dump(), "id": uuid4(), "location": payload.location.model_dump_json(),
+               "qr": qr}).mappings().one()
+    except IntegrityError as error:
+        bin_conflict(error)
+        raise
     db.commit()
     return {"bin": dict(created), "qr_token": qr, "qr_payload": qr}
 
@@ -159,7 +169,11 @@ def get_bin(bin_id: UUID, db: Db, admin: Admin):
 def update_bin(bin_id: UUID, payload: BinUpdate, db: Db, admin: Admin):
     if payload.zone_id:
         require_zone(db, payload.zone_id, admin)
-    return update_record(db, "bins", BIN_FIELDS, "Bin", bin_id, payload.model_dump(exclude_none=True), admin)
+    try:
+        return update_record(db, "bins", BIN_FIELDS, "Bin", bin_id, payload.model_dump(exclude_none=True), admin)
+    except IntegrityError as error:
+        bin_conflict(error)
+        raise
 
 
 @router.get("/bins/{bin_id}/qr")

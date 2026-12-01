@@ -161,8 +161,9 @@ def register(payload: Signup, request: Request, response: Response, db: Db):
 
 @router.post("/auth/login")
 def login(payload: Login, request: Request, response: Response, db: Db):
-    limit(db, "login-ip:" + client_ip(request), 80)
-    limit(db, "login-email:" + payload.email, 12)
+    ip = client_ip(request)
+    limit(db, "login-ip:" + ip, 80)
+    limit(db, f"login-source-email:{ip}:{payload.email}", 12)
     account = db.execute(text("""
         SELECT id, display_name, role, password_hash FROM accounts WHERE email = :email
     """), {"email": payload.email}).mappings().one_or_none()

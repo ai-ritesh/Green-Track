@@ -1,5 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
+
+from app.api.v1 import accounts
+from app.core.errors import ApiError
 
 from app.db.session import session_factory
 from app.main import app
@@ -46,3 +50,23 @@ def test_admin_signup_requires_a_workspace_and_collector_signup_requires_a_code(
         response = client.post(f"/api/v1/auth/register/{route}", json=details)
         assert response.status_code == 422
         assert response.json()["message"].startswith(field)
+
+
+def test_login_throttling_is_independent_between_request_sources(monkeypatch):
+    monkeypatch.delenv("VERCEL", raising=False)
+    buckets = set()
+
+    def record_limit(db, key, maximum):
+        buckets.add(key)
+        if maximum == 12:
+            raise ApiError(429, "TEST_LIMIT", "Stop before touching the database.")
+
+    monkeypatch.setattr(accounts, "limit", record_limit)
+    payload = accounts.Login(email="citizen@example.test", password="test password")
+    for address in ("192.0.2.1", "198.51.100.2"):
+        request = Request({"type": "http", "client": (address, 443)})
+        with pytest.raises(ApiError) as error:
+            accounts.login(payload, request, None, None)
+        assert error.value.status_code == 429
+
+    assert len(buckets) == 4
